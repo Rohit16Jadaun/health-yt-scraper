@@ -47,7 +47,7 @@ def auto_fetch():
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         for query in SEARCH_QUERIES:
-            search_result = ydl.extract_info(f"ytsearchdate{VIDEOS_PER_QUERY}:{query}", download=False)
+            search_result = ydl.extract_info(f"ytsearch{VIDEOS_PER_QUERY}:{query}", download=False)
             for entry in search_result.get('entries', []):
                 vid_id = entry.get('id')
                 if not vid_id or vid_id in sent_ids:
