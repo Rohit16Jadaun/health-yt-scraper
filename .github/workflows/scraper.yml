@@ -1,0 +1,26 @@
+name: Auto Health YT Scraper
+on:
+  schedule:
+    - cron: '0 */4 * * *'
+  workflow_dispatch:
+
+jobs:
+  run-scraper:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: pip install yt-dlp requests
+      - name: Run script
+        run: python auto_health_yt.py
+      - name: Save history
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add sent_videos.txt
+          git commit -m "Update sent videos" || exit 0
+          git push
