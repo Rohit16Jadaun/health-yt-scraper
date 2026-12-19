@@ -9,7 +9,7 @@ SEARCH_QUERIES = [
     "mental peace stress relief ayurveda",
     "unani homeopathy health tips hindi"
 ]
-VIDEOS_PER_QUERY = 2
+VIDEOS_PER_QUERY = 10
 HISTORY_FILE = "sent_videos.txt"
 
 def load_history():
