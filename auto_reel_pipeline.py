@@ -1,0 +1,156 @@
+import asyncio
+import json
+import os
+import subprocess
+import urllib.parse
+import edge_tts
+import requests
+import yt_dlp
+
+MAKE_WEBHOOK_URL = os.environ["MAKE_WEBHOOK_URL"]
+GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
+POLLINATIONS_KEY = os.environ.get("POLLINATIONS_KEY", "")
+VOICE = "hi-IN-MadhurNeural"
+
+SEARCH_QUERIES = [
+    "ayurvedic home remedies hindi",
+    "weight loss tips yoga hindi",
+    "mental peace stress relief ayurveda",
+    "unani homeopathy health tips hindi",
+]
+HISTORY_FILE = "sent_videos.txt"
+
+
+def pick_new_topic():
+    seen = set()
+    if os.path.exists(HISTORY_FILE):
+        with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+            seen = {line.strip() for line in f if line.strip()}
+
+    ydl_opts = {"extract_flat": True, "quiet": True, "ignoreerrors": True}
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        for query in SEARCH_QUERIES:
+            info = ydl.extract_info(f"ytsearch10:{query}", download=False) or {}
+            for entry in info.get("entries") or []:
+                vid_id = entry.get("id")
+                if vid_id and vid_id not in seen:
+                    return query, vid_id, entry.get("title", ""), entry.get("description") or ""
+    return None
+
+
+def generate_story(category, title, details):
+    prompt = f"""Write a poetic, warm Hinglish Instagram Reel script and caption for:
+Category: {category}
+Title: {title}
+Details: {details}
+
+Rules:
+1. Return ONLY one valid JSON object, no markdown backticks.
+2. Do NOT include any medical disclaimer anywhere in caption or voiceover.
+3. Keys: caption, reel_hook, reel_voiceover, scene_1, scene_2, scene_3.
+4. Keep scene_1, scene_2, scene_3 in warm traditional Indian 2D storybook illustration style, golden dawn light, expressive characters, 15 to 22 English words, no text inside images.
+5. Keep reel_voiceover around 18 to 21 seconds when spoken naturally in Hindi/Hinglish."""
+
+    url = f"https://googleapis.com{GEMINI_API_KEY}"
+    body = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"responseMimeType": "application/json"},
+    }
+    res = requests.post(url, json=body, timeout=45)
+    res.raise_for_status()
+    raw_text = res.json()["candidates"][0]["content"]["parts"][0]["text"]
+    return json.loads(raw_text)
+
+
+def fetch_scene_image(prompt_text, out_path):
+    encoded = urllib.parse.quote(prompt_text, safe="")
+    url = f"https://pollinations.ai{encoded}?model=flux&width=1080&height=1920&nologo=true"
+    if POLLINATIONS_KEY:
+        url += f"&key={POLLINATIONS_KEY}"
+    r = requests.get(url, timeout=90)
+    r.raise_for_status()
+    with open(out_path, "wb") as f:
+        f.write(r.content)
+
+
+async def build_voice(text, out_mp3):
+    await edge_tts.Communicate(text, VOICE, rate="-4%").save(out_mp3)
+
+
+def render_reel(image_paths, voice_mp3, out_mp4="reel.mp4"):
+    clips = []
+    for i, img in enumerate(image_paths):
+        clip = f"clip_{i}.mp4"
+        zoom = "min(zoom+0.0012,1.25)" if i % 2 == 0 else "if(eq(on,1),1.22,max(1.0,zoom-0.0012))"
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-loop", "1", "-i", img,
+                "-vf", (
+                    "scale=2160:3840:force_original_aspect_ratio=increase,"
+                    "crop=2160:3840,"
+                    f"zoompan=z='{zoom}':d=188:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps=25,"
+                    "format=yuv420p"
+                ),
+                "-t", "7.5", "-c:v", "libx264", "-preset", "medium", "-crf", "21", clip,
+            ],
+            check=True,
+        )
+        clips.append(clip)
+
+    subprocess.run(
+        [
+            "ffmpeg", "-y",
+            "-i", clips[0], "-i", clips[1], "-i", clips[2], "-i", voice_mp3,
+            "-filter_complex", (
+                "[0:v][1:v]xfade=transition=fade:duration=0.5:offset=7.0[v01];"
+                "[v01][2:v]xfade=transition=fade:duration=0.5:offset=14.0[vout]"
+            ),
+            "-map", "[vout]", "-map", "3:a",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "128k",
+            "-shortest", "-movflags", "+faststart", out_mp4,
+        ],
+        check=True,
+    )
+
+
+def upload_temp_mp4(mp4_path):
+    with open(mp4_path, "rb") as f:
+        r = requests.post("https://tmpfiles.org", files={"file": f}, timeout=90)
+    r.raise_for_status()
+    page_url = r.json()["data"]["url"]
+    return page_url.replace("tmpfiles.org/", "tmpfiles.org/dl/", 1)
+
+
+def main():
+    picked = pick_new_topic()
+    if not picked:
+        print("No new topic found.")
+        return
+    category, vid_id, title, details = picked
+    story = generate_story(category, title, details)
+
+    imgs = ["scene_1.jpg", "scene_2.jpg", "scene_3.jpg"]
+    for key, path in zip(["scene_1", "scene_2", "scene_3"], imgs):
+        fetch_scene_image(story[key], path)
+
+    asyncio.run(build_voice(story["reel_voiceover"], "voice.mp3"))
+    render_reel(imgs, "voice.mp3", "reel.mp4")
+    video_url = upload_temp_mp4("reel.mp4")
+
+    payload = {
+        "category": category,
+        "title": title,
+        "caption": story["caption"],
+        "reel_hook": story["reel_hook"],
+        "video_url": video_url,
+    }
+    res = requests.post(MAKE_WEBHOOK_URL, json=payload, timeout=30)
+    res.raise_for_status()
+    with open(HISTORY_FILE, "a", encoding="utf-8") as f:
+        f.write(vid_id + "\n")
+    print("Reel sent:", video_url)
+
+
+if __name__ == "__main__":
+    main()
