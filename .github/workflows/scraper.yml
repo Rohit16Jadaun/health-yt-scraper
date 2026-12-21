@@ -1,11 +1,11 @@
-name: Auto Health YT Scraper
+name: Auto Health Reel Pipeline
 on:
   schedule:
     - cron: '0 */4 * * *'
   workflow_dispatch:
 
 jobs:
-  run-scraper:
+  build-and-post-reel:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -13,10 +13,16 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install dependencies
-        run: pip install yt-dlp requests
-      - name: Run script
-        run: python auto_health_yt.py
+      - name: Install FFmpeg and Python packages
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          pip install yt-dlp requests edge-tts
+      - name: Run reel pipeline
+        env:
+          MAKE_WEBHOOK_URL: ${{ secrets.MAKE_WEBHOOK_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          POLLINATIONS_KEY: ${{ secrets.POLLINATIONS_KEY }}
+        run: python auto_reel_pipeline.py
       - name: Save history
         run: |
           git config --local user.email "action@github.com"
