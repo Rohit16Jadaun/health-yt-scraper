@@ -40,6 +40,12 @@ def pick_new_topic():
 
 def generate_story(category, title, details):
     prompt = f"""Write a poetic, warm Hinglish Instagram Reel script and caption for:
+    url = (
+        "https://"
+        + "generativelanguage"
+        + ".googleapis.com"
+        + f"/v1beta/models/gemini-3.5-flash-lite:generateContent?key={GEMINI_API_KEY}"
+    )
 Category: {category}
 Title: {title}
 Details: {details}
@@ -71,6 +77,12 @@ def fetch_scene_image(prompt_text, out_path):
     r.raise_for_status()
     with open(out_path, "wb") as f:
         f.write(r.content)
+            url = (
+        "https://"
+        + "gen"
+        + ".pollinations.ai"
+        + f"/image/{encoded}?model=flux&width=1080&height=1920&nologo=true"
+    )
 
 
 async def build_voice(text, out_mp3):
@@ -120,6 +132,9 @@ def upload_temp_mp4(mp4_path):
     r.raise_for_status()
     page_url = r.json()["data"]["url"]
     return page_url.replace("tmpfiles.org/", "tmpfiles.org/dl/", 1)
+        upload_url = "https://" + "tmpfiles" + ".org" + "/api/v1/upload"
+    with open(mp4_path, "rb") as f:
+        r = requests.post(upload_url, files={"file": f}, timeout=90)
 
 
 def main():
