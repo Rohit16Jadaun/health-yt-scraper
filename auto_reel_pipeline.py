@@ -34,18 +34,17 @@ def pick_new_topic():
             for entry in info.get("entries") or []:
                 vid_id = entry.get("id")
                 if vid_id and vid_id not in seen:
-                    return query, vid_id, entry.get("title", ""), entry.get("description") or ""
+                    return (
+                        query,
+                        vid_id,
+                        entry.get("title", ""),
+                        entry.get("description") or "",
+                    )
     return None
 
 
 def generate_story(category, title, details):
     prompt = f"""Write a poetic, warm Hinglish Instagram Reel script and caption for:
-   url = (
-        "https://"
-        + "generativelanguage"
-        + ".googleapis.com"
-        + f"/v1beta/models/gemini-3.5-flash-lite:generateContent?key={GEMINI_API_KEY}"
-    )
 Category: {category}
 Title: {title}
 Details: {details}
@@ -57,7 +56,12 @@ Rules:
 4. Keep scene_1, scene_2, scene_3 in warm traditional Indian 2D storybook illustration style, golden dawn light, expressive characters, 15 to 22 English words, no text inside images.
 5. Keep reel_voiceover around 18 to 21 seconds when spoken naturally in Hindi/Hinglish."""
 
-    url = f"https://googleapis.com{GEMINI_API_KEY}"
+    url = (
+        "https://"
+        + "generativelanguage"
+        + ".googleapis.com"
+        + f"/v1beta/models/gemini-3.5-flash-lite:generateContent?key={GEMINI_API_KEY}"
+    )
     body = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"responseMimeType": "application/json"},
@@ -70,19 +74,18 @@ Rules:
 
 def fetch_scene_image(prompt_text, out_path):
     encoded = urllib.parse.quote(prompt_text, safe="")
-    url = f"https://pollinations.ai{encoded}?model=flux&width=1080&height=1920&nologo=true"
+    url = (
+        "https://"
+        + "gen"
+        + ".pollinations.ai"
+        + f"/image/{encoded}?model=flux&width=1080&height=1920&nologo=true"
+    )
     if POLLINATIONS_KEY:
         url += f"&key={POLLINATIONS_KEY}"
     r = requests.get(url, timeout=90)
     r.raise_for_status()
     with open(out_path, "wb") as f:
         f.write(r.content)
-                url = (
-        "https://"
-        + "gen"
-        + ".pollinations.ai"
-        + f"/image/{encoded}?model=flux&width=1080&height=1920&nologo=true"
-    )
 
 
 async def build_voice(text, out_mp3):
@@ -93,7 +96,11 @@ def render_reel(image_paths, voice_mp3, out_mp4="reel.mp4"):
     clips = []
     for i, img in enumerate(image_paths):
         clip = f"clip_{i}.mp4"
-        zoom = "min(zoom+0.0012,1.25)" if i % 2 == 0 else "if(eq(on,1),1.22,max(1.0,zoom-0.0012))"
+        zoom = (
+            "min(zoom+0.0012,1.25)"
+            if i % 2 == 0
+            else "if(eq(on,1),1.22,max(1.0,zoom-0.0012))"
+        )
         subprocess.run(
             [
                 "ffmpeg", "-y", "-loop", "1", "-i", img,
@@ -127,14 +134,13 @@ def render_reel(image_paths, voice_mp3, out_mp4="reel.mp4"):
 
 
 def upload_temp_mp4(mp4_path):
+    upload_url = "https://" + "tmpfiles" + ".org" + "/api/v1/upload"
     with open(mp4_path, "rb") as f:
-        r = requests.post("https://tmpfiles.org", files={"file": f}, timeout=90)
+        r = requests.post(upload_url, files={"file": f}, timeout=90)
     r.raise_for_status()
     page_url = r.json()["data"]["url"]
     return page_url.replace("tmpfiles.org/", "tmpfiles.org/dl/", 1)
-            upload_url = "https://" + "tmpfiles" + ".org" + "/api/v1/upload"
-    with open(mp4_path, "rb") as f:
-        r = requests.post(upload_url, files={"file": f}, timeout=90)
+
 
 def main():
     picked = pick_new_topic()
