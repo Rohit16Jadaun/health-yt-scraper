@@ -187,41 +187,9 @@ def render_reel(image_paths, voice_mp3, out_mp4="reel.mp4"):
     )
 
 def upload_temp_mp4(mp4_path):
-    headers = {"User-Agent": "Mozilla/5.0"}
-
-    # 1. Litterbox (24h direct MP4 link, no account needed)
-    litterbox_url = (
-        "https://"
-        + "litterbox.catbox.moe"
-        + "/resources/internals/api.php"
-    )
-    with open(mp4_path, "rb") as f:
-        r = requests.post(
-            litterbox_url,
-            data={"reqtype": "fileupload", "time": "24h"},
-            files={"fileToUpload": ("reel.mp4", f, "video/mp4")},
-            headers=headers,
-            timeout=120,
-        )
-    direct = r.text.strip()
-    if r.status_code == 200 and direct.startswith("https://") and direct.endswith(".mp4"):
-        return direct
-    print(f"Litterbox failed ({r.status_code}): {direct[:200]}")
-
-    # 2. Fallback: Uguu direct MP4 link
-    uguu_url = "https://" + "uguu.se" + "/upload.php"
-    with open(mp4_path, "rb") as f:
-        r2 = requests.post(
-            uguu_url,
-            files={"files[]": ("reel.mp4", f, "video/mp4")},
-            headers=headers,
-            timeout=120,
-        )
-    r2.raise_for_status()
-    data = r2.json()
-    if data.get("success") and data.get("files"):
-        return data["files"][0]["url"]
-    raise RuntimeError(f"Unexpected upload response: {data}")
+    repo = os.environ["GITHUB_REPOSITORY"]  # e.g. Rohit16Jadaun/health-yt-scraper
+    owner, repo_name = repo.split("/", 1)
+    return f"https://{owner}.github.io/{repo_name}/{os.path.basename(mp4_path)}"
 
 def main():
     picked = pick_new_topic()
