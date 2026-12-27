@@ -4,9 +4,17 @@ on:
     - cron: '0 */4 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
+concurrency:
+  group: health-reel-pipeline
+  cancel-in-progress: false
+
 jobs:
   build-and-post-reel:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python
@@ -16,7 +24,7 @@ jobs:
       - name: Install FFmpeg and Python packages
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
-          pip install yt-dlp requests edge-tts
+          pip install --upgrade yt-dlp requests edge-tts
       - name: Run reel pipeline
         env:
           MAKE_WEBHOOK_URL: ${{ secrets.MAKE_WEBHOOK_URL }}
@@ -25,8 +33,32 @@ jobs:
         run: python auto_reel_pipeline.py
       - name: Save history
         run: |
+          if [ -f sent_videos.txt ]; then
+            git config --local user.email "action@github.com"
+            git config --local user.name "GitHub Action"
+            git add sent_videos.txt
+            git diff --cached --quiet || git commit -m "Update sent videos"
+            git push
+          fi
+      - name: Publish reel.mp4 to GitHub Pages
+        run: |
+          mkdir -p /tmp/ghp
+          cp reel.mp4 /tmp/ghp/reel.mp4
+          cp payload.json /tmp/ghp/payload.json
+          git fetch origin gh-pages || true
+          git checkout -B gh-pages origin/gh-pages || git checkout --orphan gh-pages
+          git rm -rf . >/dev/null 2>&1 || true
+          cp /tmp/ghp/reel.mp4 ./reel.mp4
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
-          git add sent_videos.txt
-          git commit -m "Update sent videos" || exit 0
-          git push
+          git add reel.mp4
+          git commit -m "Publish latest reel"
+          git push -f origin gh-pages
+          git checkout main
+          cp /tmp/ghp/payload.json ./payload.json
+          sleep 20
+      - name: Notify Make webhook
+        env:
+          MAKE_WEBHOOK_URL: ${{ secrets.MAKE_WEBHOOK_URL }}
+        run: |
+          curl -sfS -X POST -H "Content-Type: application/json" --data @payload.json "$MAKE_WEBHOOK_URL"
