@@ -43,8 +43,9 @@ def pick_new_topic():
                     )
     return None
 
-
 def generate_story(category, title, details):
+    import time
+
     prompt = f"""Write a poetic, warm Hinglish Instagram Reel script and caption for:
 Category: {category}
 Title: {title}
@@ -57,21 +58,36 @@ Rules:
 4. Keep scene_1, scene_2, scene_3 in warm traditional Indian 2D storybook illustration style, golden dawn light, expressive characters, 15 to 22 English words, no text inside images.
 5. Keep reel_voiceover around 18 to 21 seconds when spoken naturally in Hindi/Hinglish."""
 
-    url = (
-        "https://"
-        + "generativelanguage"
-        + ".googleapis.com"
-        + f"/v1beta/models/gemini-3.5-flash-lite:generateContent?key={GEMINI_API_KEY}"
-    )
     body = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"responseMimeType": "application/json"},
     }
-    res = requests.post(url, json=body, timeout=45)
-    res.raise_for_status()
-    raw_text = res.json()["candidates"][0]["content"]["parts"][0]["text"]
-    return json.loads(raw_text)
+    models = ["gemini-3.5-flash-lite", "gemini-2.5-flash"]
+    last_err = None
 
+    for model in models:
+        url = (
+            "https://"
+            + "generativelanguage"
+            + ".googleapis.com"
+            + f"/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
+        )
+        for attempt in range(1, 4):
+            res = requests.post(url, json=body, timeout=45)
+            if res.status_code == 200:
+                raw_text = res.json()["candidates"][0]["content"]["parts"][0]["text"]
+                return json.loads(raw_text)
+            if res.status_code in (429, 500, 502, 503, 504):
+                last_err = f"{model} HTTP {res.status_code}"
+                print(f"Gemini temporary error ({last_err}, attempt {attempt}), retrying...")
+                time.sleep(4 * attempt)
+                continue
+            if res.status_code == 404:
+                last_err = f"{model} HTTP 404"
+                break
+            res.raise_for_status()
+
+    raise RuntimeError(f"All Gemini models failed: {last_err}")
 
 def fetch_scene_image(prompt_text, out_path):
     encoded = urllib.parse.quote(prompt_text, safe="")
