@@ -132,14 +132,20 @@ def render_reel(image_paths, voice_mp3, out_mp4="reel.mp4"):
         check=True,
     )
 
-
 def upload_temp_mp4(mp4_path):
-    upload_url = "https://" + "tmpfiles" + ".org" + "/api/v1/upload"
+    upload_url = "https://" + "catbox.moe" + "/user/api.php"
     with open(mp4_path, "rb") as f:
-        r = requests.post(upload_url, files={"file": f}, timeout=90)
+        r = requests.post(
+            upload_url,
+            data={"reqtype": "fileupload"},
+            files={"fileToUpload": ("reel.mp4", f, "video/mp4")},
+            timeout=90,
+        )
     r.raise_for_status()
-    page_url = r.json()["data"]["url"]
-    return page_url.replace("tmpfiles.org/", "tmpfiles.org/dl/", 1)
+    direct_url = r.text.strip()
+    if not direct_url.startswith("https://"):
+        raise RuntimeError(f"Unexpected upload response: {direct_url}")
+    return direct_url
 
 
 def main():
