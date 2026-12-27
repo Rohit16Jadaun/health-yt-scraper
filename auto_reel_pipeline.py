@@ -174,22 +174,29 @@ def upload_temp_mp4(mp4_path):
     headers = {"User-Agent": "Mozilla/5.0"}
 
     # 1. Litterbox (24h direct MP4 link, no account needed)
+    litterbox_url = (
+        "https://"
+        + "litterbox.catbox.moe"
+        + "/resources/internals/api.php"
+    )
     with open(mp4_path, "rb") as f:
         r = requests.post(
-            "https://catbox.moe",
+            litterbox_url,
             data={"reqtype": "fileupload", "time": "24h"},
             files={"fileToUpload": ("reel.mp4", f, "video/mp4")},
             headers=headers,
             timeout=120,
         )
-    if r.status_code == 200 and r.text.strip().startswith("https://"):
-        return r.text.strip()
-    print(f"Litterbox failed ({r.status_code}): {r.text[:200]}")
+    direct = r.text.strip()
+    if r.status_code == 200 and direct.startswith("https://") and direct.endswith(".mp4"):
+        return direct
+    print(f"Litterbox failed ({r.status_code}): {direct[:200]}")
 
-    # 2. Fallback: uguu.se direct MP4 link
+    # 2. Fallback: Uguu direct MP4 link
+    uguu_url = "https://" + "uguu.se" + "/upload.php"
     with open(mp4_path, "rb") as f:
         r2 = requests.post(
-            "https://uguu.se",
+            uguu_url,
             files={"files[]": ("reel.mp4", f, "video/mp4")},
             headers=headers,
             timeout=120,
@@ -199,7 +206,6 @@ def upload_temp_mp4(mp4_path):
     if data.get("success") and data.get("files"):
         return data["files"][0]["url"]
     raise RuntimeError(f"Unexpected upload response: {data}")
-
 
 def main():
     picked = pick_new_topic()
