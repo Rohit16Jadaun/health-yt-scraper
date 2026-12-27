@@ -91,7 +91,6 @@ def fetch_scene_image(prompt_text, out_path):
 async def build_voice(text, out_mp3):
     await edge_tts.Communicate(text, VOICE, rate="-4%").save(out_mp3)
 
-
 def render_reel(image_paths, voice_mp3, out_mp4="reel.mp4"):
     clips = []
     for i, img in enumerate(image_paths):
@@ -108,9 +107,14 @@ def render_reel(image_paths, voice_mp3, out_mp4="reel.mp4"):
                     "scale=2160:3840:force_original_aspect_ratio=increase,"
                     "crop=2160:3840,"
                     f"zoompan=z='{zoom}':d=188:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps=25,"
-                    "format=yuv420p"
+                    "setsar=1,format=yuv420p"
                 ),
-                "-t", "7.5", "-c:v", "libx264", "-preset", "medium", "-crf", "21", clip,
+                "-t", "7.5",
+                "-r", "25", "-vsync", "cfr",
+                "-c:v", "libx264", "-profile:v", "high", "-level", "4.1",
+                "-g", "50", "-keyint_min", "50", "-sc_threshold", "0",
+                "-crf", "22", "-maxrate", "8M", "-bufsize", "16M",
+                clip,
             ],
             check=True,
         )
@@ -122,12 +126,18 @@ def render_reel(image_paths, voice_mp3, out_mp4="reel.mp4"):
             "-i", clips[0], "-i", clips[1], "-i", clips[2], "-i", voice_mp3,
             "-filter_complex", (
                 "[0:v][1:v]xfade=transition=fade:duration=0.5:offset=7.0[v01];"
-                "[v01][2:v]xfade=transition=fade:duration=0.5:offset=14.0[vout]"
+                "[v01][2:v]xfade=transition=fade:duration=0.5:offset=14.0,format=yuv420p[vout]"
             ),
             "-map", "[vout]", "-map", "3:a",
-            "-c:v", "libx264", "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "128k",
-            "-shortest", "-movflags", "+faststart", out_mp4,
+            "-r", "25", "-vsync", "cfr",
+            "-c:v", "libx264", "-profile:v", "high", "-level", "4.1",
+            "-pix_fmt", "yuv420p",
+            "-g", "50", "-keyint_min", "50", "-sc_threshold", "0",
+            "-flags", "+cgop",
+            "-b:v", "6M", "-maxrate", "8M", "-bufsize", "16M",
+            "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2",
+            "-shortest", "-movflags", "+faststart",
+            out_mp4,
         ],
         check=True,
     )
