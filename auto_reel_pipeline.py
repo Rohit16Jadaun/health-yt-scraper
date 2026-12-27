@@ -215,7 +215,7 @@ def main():
         "video_url": video_url,
     }
     with open("payload.json", "w", encoding="utf-8") as f:
-    json.dump(payload, f, ensure_ascii=False)
+        json.dump(payload, f, ensure_ascii=False)
     with open(HISTORY_FILE, "a", encoding="utf-8") as f:
         f.write(vid_id + "\n")
     print("Reel sent:", video_url)
