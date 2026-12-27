@@ -214,8 +214,8 @@ def main():
         "reel_hook": story["reel_hook"],
         "video_url": video_url,
     }
-    res = requests.post(MAKE_WEBHOOK_URL, json=payload, timeout=30)
-    res.raise_for_status()
+    with open("payload.json", "w", encoding="utf-8") as f:
+    json.dump(payload, f, ensure_ascii=False)
     with open(HISTORY_FILE, "a", encoding="utf-8") as f:
         f.write(vid_id + "\n")
     print("Reel sent:", video_url)
