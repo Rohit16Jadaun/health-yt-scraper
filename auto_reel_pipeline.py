@@ -6,6 +6,7 @@ import urllib.parse
 import edge_tts
 import requests
 import yt_dlp
+from edge_tts.exceptions import IncompleteAudio, NoAudioReceived
 
 MAKE_WEBHOOK_URL = os.environ["MAKE_WEBHOOK_URL"]
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
@@ -89,7 +90,34 @@ def fetch_scene_image(prompt_text, out_path):
 
 
 async def build_voice(text, out_mp3):
-    await edge_tts.Communicate(text, VOICE, rate="-4%").save(out_mp3)
+    clean_text = (text or "").strip()
+    if not clean_text:
+        raise ValueError("reel_voiceover text is empty")
+
+    voices = [VOICE, "hi-IN-SwaraNeural", "en-IN-PrabhatNeural"]
+    last_err = None
+
+    for candidate in voices:
+        for attempt in range(1, 4):
+            try:
+                comm = edge_tts.Communicate(
+                    clean_text,
+                    candidate,
+                    rate="-4%",
+                    max_retries=4,
+                    retry_delay=2.0,
+                )
+                await comm.save(out_mp3)
+                if os.path.exists(out_mp3) and os.path.getsize(out_mp3) > 1000:
+                    print(f"Voice generated with {candidate}")
+                    return
+            except (IncompleteAudio, NoAudioReceived) as err:
+                last_err = err
+                print(f"TTS drop ({candidate}, attempt {attempt}): {err}")
+                await asyncio.sleep(2 ** attempt)
+
+    raise RuntimeError(f"All TTS voices failed: {last_err}")
+
 
 def render_reel(image_paths, voice_mp3, out_mp4="reel.mp4"):
     clips = []
