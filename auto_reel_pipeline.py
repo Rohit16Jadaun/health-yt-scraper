@@ -171,19 +171,34 @@ def render_reel(image_paths, voice_mp3, out_mp4="reel.mp4"):
     )
 
 def upload_temp_mp4(mp4_path):
-    upload_url = "https://" + "catbox.moe" + "/user/api.php"
+    headers = {"User-Agent": "Mozilla/5.0"}
+
+    # 1. Litterbox (24h direct MP4 link, no account needed)
     with open(mp4_path, "rb") as f:
         r = requests.post(
-            upload_url,
-            data={"reqtype": "fileupload"},
+            "https://catbox.moe",
+            data={"reqtype": "fileupload", "time": "24h"},
             files={"fileToUpload": ("reel.mp4", f, "video/mp4")},
-            timeout=90,
+            headers=headers,
+            timeout=120,
         )
-    r.raise_for_status()
-    direct_url = r.text.strip()
-    if not direct_url.startswith("https://"):
-        raise RuntimeError(f"Unexpected upload response: {direct_url}")
-    return direct_url
+    if r.status_code == 200 and r.text.strip().startswith("https://"):
+        return r.text.strip()
+    print(f"Litterbox failed ({r.status_code}): {r.text[:200]}")
+
+    # 2. Fallback: uguu.se direct MP4 link
+    with open(mp4_path, "rb") as f:
+        r2 = requests.post(
+            "https://uguu.se",
+            files={"files[]": ("reel.mp4", f, "video/mp4")},
+            headers=headers,
+            timeout=120,
+        )
+    r2.raise_for_status()
+    data = r2.json()
+    if data.get("success") and data.get("files"):
+        return data["files"][0]["url"]
+    raise RuntimeError(f"Unexpected upload response: {data}")
 
 
 def main():
